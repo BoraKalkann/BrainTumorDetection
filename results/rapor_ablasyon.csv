@@ -1,0 +1,7 @@
+﻿kaynak,yontem,siniflandirici,test,dogruluk,dengeli_dogruluk,kesinlik,duyarlilik,f1
+el_yapimi,rf,SVM,tümü,0.858 ± 0.023,0.845 ± 0.028,0.838 ± 0.028,0.845 ± 0.028,0.839 ± 0.029
+el_yapimi,rf,SVM,dengeli,0.846 ± 0.027,0.845 ± 0.026,0.847 ± 0.028,0.845 ± 0.026,0.845 ± 0.026
+el_yapimi_medyan,rf,SVM,tümü,0.862 ± 0.035,0.854 ± 0.036,0.844 ± 0.039,0.854 ± 0.036,0.847 ± 0.039
+el_yapimi_medyan,rf,SVM,dengeli,0.851 ± 0.037,0.851 ± 0.035,0.855 ± 0.034,0.851 ± 0.035,0.852 ± 0.035
+el_yapimi_medyan-clahe,rf,SVM,tümü,0.864 ± 0.028,0.850 ± 0.037,0.843 ± 0.036,0.850 ± 0.037,0.844 ± 0.037
+el_yapimi_medyan-clahe,rf,SVM,dengeli,0.846 ± 0.037,0.846 ± 0.038,0.848 ± 0.036,0.846 ± 0.038,0.846 ± 0.037

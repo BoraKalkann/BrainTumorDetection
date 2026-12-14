@@ -1,0 +1,596 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english,turkish,shorthands=:!]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{cite}
+\usepackage{url}
+\usepackage{adjustbox}
+
+\graphicspath{{sekiller/}}
+\renewcommand{\IEEEkeywordsname}{Anahtar Kelimeler}
+
+\begin{document}
+
+\title{MRI Görüntülerinde Beyin Tümörü Tipi Sınıflandırması: El Yapımı ve Derin Özniteliklerin Hasta Düzeyinde Sızıntısız Karşılaştırılması}
+
+\author{\IEEEauthorblockN{Bora Kalkan}
+\IEEEauthorblockA{Bilgisayar Mühendisliği Bölümü\\
+Fırat Üniversitesi, Elazığ, Türkiye}}
+
+\maketitle
+
+\begin{abstract}
+\textbf{Problem:} T1 ağırlıklı kontrastlı MRI kesitlerinden glioma, meningioma ve hipofiz tümörünün otomatik ayrımı, tedavi planlaması için önemlidir. Bu konuda \%98--99 doğruluk bildiren çok sayıda çalışma vardır, ancak bunların önemli bir kısmı veriyi kesit düzeyinde böldüğü için aynı hastanın kesitleri hem eğitim hem test kümesine düşmekte ve sonuçlar şişmektedir. \textbf{Yöntem:} Bu çalışmada 3064 kesitten oluşan açık veri kümesini, aynı hastaya ait farklı kimlikleri birleştirerek hasta düzeyinde 5 katlı çapraz doğrulamayla böldük. Ön işleme, U-Net ile tümör segmentasyonu, veri artırma, el yapımı (yoğunluk histogramı ve GLCM) ile ince ayarlı CNN (ResNet-50, EfficientNet-B0) öznitelikleri, üç öznitelik seçim yöntemi ve on sınıflandırıcıdan oluşan bir hattı aynı bölmeler üzerinde karşılaştırdık. \textbf{Sonuç:} El yapımı ve derin özniteliklerin birleşimi ile lojistik regresyon \%94.5 doğruluk ve 0.975--0.993 AUC verdi; bu sonuç uçtan uca CNN'den (\%93.2) istatistiksel olarak anlamlı biçimde iyidir. U-Net maskeleri radyolog maskeleriyle anlamlı fark oluşturmadı ve tam otomatik bir hattın mümkün olduğunu gösterdi. Aynı hat kesit düzeyinde bölündüğünde doğruluk 4.2--4.4 puan yapay olarak arttı.
+\end{abstract}
+
+\begin{IEEEkeywords}
+beyin tümörü sınıflandırması, MRI, U-Net, derin öznitelik, öznitelik seçimi, veri sızıntısı, hasta düzeyinde çapraz doğrulama
+\end{IEEEkeywords}
+
+\begin{otherlanguage}{english}
+\renewcommand{\IEEEkeywordsname}{Keywords}
+\begin{abstract}
+\textbf{Problem:} Automatic discrimination of glioma, meningioma and pituitary tumors from contrast-enhanced T1-weighted MRI slices supports treatment planning. Many studies report 98--99\% accuracy, but a large share of them split the data at slice level, so slices of the same patient appear in both training and test sets and the results are inflated. \textbf{Method:} We split a public dataset of 3064 slices with patient-level 5-fold cross-validation after merging different identifiers that belong to the same patient. On the same folds we compared a pipeline of preprocessing, U-Net tumor segmentation, data augmentation, handcrafted (intensity histogram and GLCM) and fine-tuned CNN (ResNet-50, EfficientNet-B0) features, three feature selection methods and ten classifiers. \textbf{Results:} Combined handcrafted and deep features with logistic regression reached 94.5\% accuracy and an AUC of 0.975--0.993, significantly better than the end-to-end CNN (93.2\%). U-Net masks did not differ significantly from radiologist masks, showing that a fully automatic pipeline is feasible. Splitting the same pipeline at slice level inflated accuracy by 4.2--4.4 points.
+\end{abstract}
+\begin{IEEEkeywords}
+brain tumor classification, MRI, U-Net, deep features, feature selection, data leakage, patient-level cross-validation
+\end{IEEEkeywords}
+\end{otherlanguage}
+
+% =====================================================================
+\section{Giriş}
+
+Beyin ve merkezi sinir sistemi tümörleri arasında meningioma en sık görülen primer tümördür ve tüm tümörlerin yaklaşık \%38'ini oluşturur; glioma ise kötü huylu tümörlerin en büyük grubunu oluşturur \cite{ostrom2020}. Bu üç tümör tipinin kökeni ve tedavisi birbirinden farklıdır: glioma beyin dokusunun kendisinden, meningioma beyin zarından, hipofiz tümörü ise kafa tabanındaki sella bölgesinden gelişir. Güncel sınıflandırmada tümör tipi histoloji ve moleküler özelliklerle kesinleştirilse de \cite{louis2021}, ameliyat öncesinde tipin MRI'dan tahmin edilmesi planlama açısından değerlidir. Bu nedenle MRI'dan tümör tipini otomatik belirleyen yöntemler uzun süredir çalışılmaktadır.
+
+Bu alanda en çok kullanılan açık veri kümesi, Cheng ve arkadaşlarının yayımladığı ve 233 hastadan alınmış 3064 kontrastlı T1 kesitinden oluşan kümedir \cite{cheng2015,cheng2017}. Cheng ve arkadaşları tümör bölgesini genişletip halkalara bölerek el yapımı doku öznitelikleriyle \%91.28 doğruluk elde etmiştir \cite{cheng2015}. Sonraki yıllarda derin öğrenme tabanlı çalışmalar \%94--98 düzeyinde sonuçlar bildirmiştir \cite{swati2019,deepak2019}.
+
+Bu yüksek sonuçların önemli bir sorunu vardır: veri kümesinde bir hastadan ortalama 15 kesit alınmıştır ve komşu kesitler birbirine çok benzer. Veri kesit düzeyinde rastgele bölündüğünde aynı hastanın kesitleri hem eğitim hem test kümesine düşer ve model hastayı ezberleyerek yüksek doğruluk alır. Buna \emph{veri sızıntısı} denir. Beyin MRI'ında bu hatanın doğruluğu \%29--48 oranında şişirebildiği gösterilmiştir \cite{yagis2021}. Aynı veri kümesinde aynı CNN, kesit düzeyinde bölündüğünde \%96.56, hasta düzeyinde bölündüğünde \%88.48 doğruluk vermiştir \cite{badza2020}. Ayrıca veri kümesindeki bazı hasta kimliklerinin (ör. \texttt{MR040240} ve \texttt{MR040240B}) aynı hastanın farklı çekimleri olabileceği ve resmi bölmelerde farklı katlara dağıldığı bildirilmiştir \cite{li2026}.
+
+Literatürdeki eksikler şöyle özetlenebilir: (i) çalışmaların çoğu farklı ve çoğu zaman sızıntılı bölmeler kullandığı için sonuçlar birbiriyle karşılaştırılamamaktadır; (ii) el yapımı öznitelik çalışmaları tümör maskesi olarak radyoloğun çizdiği maskeyi kullanmakta, otomatik segmentasyonun bu hatta etkisini ölçmemektedir; (iii) öznitelik seçimi ve sınıflandırıcı seçimi genellikle tek bir kombinasyon üzerinden raporlanmaktadır.
+
+Bu çalışmada bu eksikleri hedefledik. Katkılarımız şunlardır:
+\begin{itemize}
+\item Aynı hastaya ait kimlikleri birleştirerek sızıntısız, hasta düzeyinde 5 katlı bir bölme oluşturduk ve bütün yöntemleri aynı bölmeler üzerinde karşılaştırdık.
+\item El yapımı, derin ve birleşik öznitelikleri üç öznitelik seçim yöntemi ve on sınıflandırıcıyla sistematik olarak karşılaştırdık; farkları McNemar testiyle sınadık.
+\item Radyolog maskesi yerine U-Net ile bulunan maskeleri kullanarak tam otomatik bir hattın ne kadar doğruluk kaybettiğini ölçtük.
+\item Aynı hattı bir kez de kesit düzeyinde bölerek sızıntının kendi hattımızdaki etkisini sayısal olarak gösterdik ve sonuçları hasta düzeyinde de raporladık.
+\end{itemize}
+
+% =====================================================================
+\section{İlgili Çalışmalar}
+
+\textbf{El yapımı öznitelikler.} Cheng ve arkadaşları \cite{cheng2015}, tümörü çevreleyen dokunun da tip hakkında bilgi taşıdığını göstermiş; tümör maskesini morfolojik olarak genişletip halkalara bölmüş ve her halkadan yoğunluk histogramı, GLCM ve kelime torbası (BoW) öznitelikleri çıkarmıştır. Genişletme doğruluğu \%82'den \%88'e, halka bölme ise \%91.28'e çıkarmıştır. Gumaei ve arkadaşları \cite{gumaei2019} GIST tanımlayıcıları ve PCA'dan oluşan hibrit öznitelikleri düzenlileştirilmiş aşırı öğrenme makinesiyle sınıflandırmıştır. Kaplan ve arkadaşları \cite{kaplan2020} yerel ikili örüntülerin (LBP) değiştirilmiş biçimleri ve kNN ile \%95.56 doğruluk bildirmiştir.
+
+\textbf{Derin öğrenme.} Paul ve arkadaşları \cite{paul2017} yalnız aksiyel kesitlerle eğittikleri CNN ile \%91.43, Afshar ve arkadaşları \cite{afshar2018} kapsül ağlarıyla \%86.56 doğruluk elde etmiştir. Swati ve arkadaşları \cite{swati2019} VGG19'u blok blok ince ayarlayarak yaklaşık \%94.8'e ulaşmıştır. Badža ve Barjaktarović \cite{badza2020} özel bir CNN ile kesit düzeyinde \%96.56, hasta düzeyinde \%88.48 doğruluk bildirmiş ve aradaki farkla bölme yönteminin önemini göstermiştir.
+
+\textbf{Derin öznitelik ve klasik sınıflandırıcı.} Razavian ve arkadaşları \cite{razavian2014}, ImageNet üzerinde eğitilmiş bir CNN'in özniteliklerinin basit bir doğrusal SVM ile birçok görevde özel olarak tasarlanmış sistemleri geçtiğini göstermiştir. Deepak ve Ameer \cite{deepak2019} bu yaklaşımı aynı veri kümesine uygulamış, GoogLeNet öznitelikleri ve SVM/kNN ile hasta düzeyinde yaklaşık \%98 doğruluk bildirmiştir. Kang ve arkadaşları \cite{kang2021} 13 CNN'in özniteliklerini 9 sınıflandırıcıyla karşılaştırmış ve en iyi üç öznitelik kümesini birleştirmiştir. Çelik ve İnik \cite{celik2024} derin modelleri hiperparametreleri optimize edilmiş makine öğrenmesi algoritmalarıyla birleştiren hibrit modeller önermiştir.
+
+\textbf{Veri sızıntısı.} Yağış ve arkadaşları \cite{yagis2021} beyin MRI sınıflandırmasında kesit düzeyinde bölmenin test doğruluğunu \%29--48 şişirdiğini, rastgele etiketlenmiş bir veride bile \%96 doğruluk ürettiğini göstermiştir. Tampu ve arkadaşları \cite{tampu2022} OCT görüntülerinde benzer bir şişmeyi (\%5--30) raporlamıştır. Li ve Oluwadare \cite{li2026} aynı veri kümesinde dört CNN ile kesit düzeyinde bölmenin dengeli doğruluğu 0.03--0.05 artırdığını bulmuştur.
+
+Bu çalışmalar bileşenleri ayrı ayrı incelemiştir. Bizim taradığımız literatürde el yapımı, derin ve birleşik öznitelikleri, çoklu seçim yöntemi ve sınıflandırıcıyı, radyolog ve U-Net maskelerini aynı sızıntısız bölmede bir arada karşılaştıran bir çalışmaya rastlamadık.
+
+% =====================================================================
+\section{Yöntem}
+
+Önerilen hattın adımları: (1) veri kümesinin oluşturulması ve bölünmesi, (2) ön işleme, (3) U-Net ile segmentasyon, (4) veri artırma, (5) öznitelik çıkarma, (6) öznitelik seçimi, (7) sınıflandırma. Bütün adımlarda veriden öğrenilen her şey (ölçekleme, seçim, hiperparametreler, ağırlıklar) yalnızca o katın eğitim kısmında öğrenilmiş, test kısmı yalnızca son ölçümde kullanılmıştır.
+
+\subsection{Veri Kümesinin Oluşturulması}
+
+Veri kümesi \cite{cheng2017} Çin'deki iki hastaneden 2005--2010 yılları arasında toplanmış 3064 kontrastlı T1 ağırlıklı MRI kesitinden oluşur (Tablo~\ref{tab:veri}). Her kesitte radyoloğun çizdiği tümör maskesi ve hasta kimliği bulunur. Kesitler 512$\times$512 piksel boyutundadır; 256$\times$256 olan 15 kesit kübik aradeğerlemeyle 512'ye büyütülmüş, maskeleri en yakın komşu yöntemiyle büyütülmüştür. MD5 özetleriyle yapılan kontrolde birebir kopya görüntü bulunmamıştır.
+
+\begin{table}[!t]
+\centering
+\caption{Veri kümesi ve dengeli alt küme}
+\label{tab:veri}
+\begin{adjustbox}{max width=\columnwidth}
+\begin{tabular}{lccc}
+\toprule
+Sınıf & Kesit & Hasta & Dengeli alt küme \\
+\midrule
+Glioma & 1426 & 65 & 551 \\
+Meningioma & 708 & 82 & 543 \\
+Hipofiz (pituitary) & 930 & 62 & 595 \\
+\midrule
+Toplam & 3064 & 209 & 1689 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+\textbf{Hasta kimliklerinin birleştirilmesi.} 233 hasta kimliğinden bazıları \texttt{MR040240}, \texttt{MR040240B}, \texttt{MR040240C} gibi aynı kök ve harf ekinden oluşur. Bunların aynı hastanın farklı çekimleri olabileceği önceki çalışmalarda da belirtilmiştir \cite{li2026}. İhtiyatlı davranarak harf ekini atıp kimlikleri birleştirdik: 18 grup oluştu, hepsi glioma sınıfındadır ve gerçek hasta sayısı 209'a indi. Resmi bölmede bu grupların 16'sı birden fazla kata dağılmıştı. Varsayım yanlış olsa bile birleştirme yalnızca bölmeyi gereğinden sıkı yapar; doğruysa gizli bir sızıntıyı önler.
+
+\textbf{Bölme.} Hastaları 5 kata, (a) bir hastanın bütün kesitleri aynı katta kalacak, (b) her katta sınıf oranı korunacak ve (c) her katta kesit sayısı eşit olacak şekilde açgözlü bir algoritmayla atadık. Hastalar kesit sayısına göre büyükten küçüğe sıralanır; her hasta, $f$ katındaki $c$ sınıfının kesit sayısı $n_{f,c}$, hedef sayı $h_c = N_c/5$ olmak üzere
+\begin{equation}
+f^{*} = \arg\min_{f} \sum_{c} \left[(n_{f,c} + g_c - h_c)^2 - (n_{f,c} - h_c)^2\right]
+\end{equation}
+katına atanır; burada $g_c$ hastanın $c$ sınıfındaki kesit sayısıdır. Sonuçta her katta 610--615 kesit ve 40--44 hasta bulunur; katlar arasında sınıf oranları en fazla 1--2 kesit farklıdır.
+
+\textbf{Dengeli alt küme.} Kesit sayıları dengesizdir (glioma 1426, meningioma 708), oysa hasta sayıları dengelidir; fark, glioma hastalarından daha fazla kesit alınmasından kaynaklanır (bir hastada 97 kesit). Sınıf dengesizliğini azaltmak için her hastadan, serisi boyunca eşit aralıklarla en fazla 10 kesit seçtik (Tablo~\ref{tab:veri}). Bütün modeller bu alt kümeyle eğitilmiş, test her zaman ilgili kattaki bütün kesitlerle yapılmıştır.
+
+\subsection{Ön İşleme}
+
+Her kesitte sıfırdan büyük piksellerin \%0.5 ve \%99.5'lik yüzdelikleri $p_l$ ve $p_u$ olmak üzere yoğunluklar kırpılıp 0--255 aralığına taşınmıştır:
+\begin{equation}
+I'(x,y) = 255 \cdot \frac{\min(\max(I(x,y), p_l), p_u) - p_l}{p_u - p_l}
+\end{equation}
+Bu normalizasyon, MRI'da birimi standart olmayan yoğunlukları kesitler arasında karşılaştırılabilir hale getirir. Ek olarak $3\times3$ medyan filtre (kenarları koruyarak tuz-biber gürültüsünü azaltır) ve CLAHE \cite{zuiderveld1994} (karolar üzerinde sınırlı kontrast artırma) adımları denenmiş, etkileri ablasyon deneyiyle ölçülmüştür. Şekil~\ref{fig:yontem} her sınıftan bir örnek üzerinde ön işleme adımlarını göstermektedir.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{yontem_sekli.png}
+\caption{Her sınıftan bir örnekte ön işleme ve bölge adımları: normalizasyon, Gauss ve medyan filtre, CLAHE, maske ve 8 piksellik genişletme (kırmızı: radyolog maskesi, sarı: genişletilmiş bölge), iki halkaya bölme ve kırpma.}
+\label{fig:yontem}
+\end{figure*}
+
+\subsection{Segmentasyon: U-Net}
+
+Tümörü otomatik bulmak için U-Net \cite{ronneberger2015} kullandık. Kodlayıcı olarak ImageNet \cite{deng2009} üzerinde önceden eğitilmiş ResNet-34 \cite{he2016} seçilmiştir; az veriyle eğitimde önceden öğrenilmiş kenar ve doku filtreleri işe yarar. Girdiler 256$\times$256'ya küçültülmüş, kayıp fonksiyonu olarak Dice kaybı ve ikili çapraz entropinin toplamı kullanılmıştır:
+\begin{align}
+\mathcal{L} &= \mathcal{L}_{\text{Dice}} + \mathcal{L}_{\text{BCE}}, \qquad
+\mathcal{L}_{\text{Dice}} = 1 - \frac{2\sum_i p_i g_i}{\sum_i p_i + \sum_i g_i} \\
+\mathcal{L}_{\text{BCE}} &= -\frac{1}{N}\sum_i \left[g_i \log p_i + (1-g_i)\log(1-p_i)\right]
+\end{align}
+Burada $p_i$ pikselin tümör olasılığı, $g_i$ gerçek maskedir. Tümör görüntünün küçük bir bölümünü kapladığı için yalnız BCE, modeli ``her yer arka plan'' tahminine iter; Dice terimi doğrudan örtüşmeyi ödüllendirir \cite{milletari2016}. Model AdamW ile 30 epok (öğrenme oranı $3\cdot10^{-4}$, yığın 16) eğitilmiş, eğitim hastalarının \%10'undan oluşan doğrulama kümesinde en iyi Dice'a sahip epok seçilmiştir. Tahmin 512$\times$512'ye büyütülmüş ve her kesitte tek tümör bulunduğu için yalnız en büyük bağlı bileşen tutulmuştur. U-Net 5 katın her birinde ayrı eğitilmiş; böylece her kesitin maskesi o kesiti hiç görmemiş bir modelle tahmin edilmiştir. Başarı Dice katsayısıyla \cite{dice1945} ölçülmüştür:
+\begin{equation}
+\text{Dice}(A,B) = \frac{2|A\cap B|}{|A|+|B|}
+\end{equation}
+
+\subsection{Veri Artırma}
+
+U-Net ve CNN eğitiminde her örneğe rastgele yatay çevirme, $\pm15^\circ$ döndürme ve parlaklık/kontrast değişimi ($\times[0.9,1.1]$, $\pm15$ gri seviye) uygulanmıştır. Bu değişiklikler gerçek çekimlerde karşılaşılabilecek farkları (hastanın hafif eğik yatması, çekimler arası parlaklık farkı) taklit eder. Gerçekçi olmayan dönüşümler (ör. baş aşağı çevirme) kullanılmamıştır. Artırma yalnız eğitimde yapılmış, test görüntülerine dokunulmamıştır.
+
+\subsection{Öznitelik Çıkarma}
+
+\textbf{El yapımı öznitelikler.} Cheng ve arkadaşlarının yöntemini \cite{cheng2015} izledik. Tümör maskesi $M$, yarıçapı $R=8$ piksel olan disk biçimli yapı elemanı $D_R$ ile genişletilir:
+\begin{equation}
+M_R = M \oplus D_R
+\end{equation}
+Genişletilmiş bölge, sınıra uzaklık dönüşümü $d(x)$'in en büyük değerine oranına göre iki halkaya bölünür: dış halka ($d/d_{\max} < 0.5$) tümör kenarını ve çevresini, iç halka tümör merkezini temsil eder. Görüntü $L=20$ gri seviyeye nicemlenir ve her halka $r$ için iki öznitelik çıkarılır:
+\begin{itemize}
+\item \emph{Yoğunluk histogramı:} $h_r(l) = |\{x \in r : q(x)=l\}| / |r|$, $l=0,\dots,L-1$ (20 değer).
+\item \emph{Gri seviye eş-oluşum matrisi (GLCM)} \cite{haralick1973}: $d=4$ piksel uzaklıkta, $\theta \in \{0^\circ,45^\circ,90^\circ,135^\circ\}$ yönlerinde
+\begin{equation}
+P_\theta(a,b) = \sum_{\substack{x \in r \\ x+\Delta_\theta \in r}} \mathbb{1}\left[q(x)=a\right]\, \mathbb{1}\left[q(x+\Delta_\theta)=b\right]
+\end{equation}
+matrisi simetrik yapılır, normalize edilir ve dört yönün ortalaması alınır. Simetrik olduğu için üst üçgen (köşegen dahil) $L(L+1)/2=210$ değer verir.
+\end{itemize}
+İki halkadan toplam $2\times(20+210)=460$ öznitelik elde edilir. Histogram parlaklık dağılımını, GLCM ise piksellerin nasıl dizildiğini, yani dokuyu (pürüzsüz, benekli vb.) yakalar. U-Net maskesinin boş olduğu kesitlerde bölge olarak Otsu eşiklemesiyle bulunan kafa alanı kullanılmış ve bu kesitler işaretlenmiştir; kesit atmak en zor örnekleri dışarıda bırakacağı için tercih edilmemiştir.
+
+\textbf{Derin öznitelikler.} ImageNet ağırlıklarıyla başlatılan ResNet-50 \cite{he2016} ve EfficientNet-B0 \cite{tan2019}, her katın eğitim kısmında ince ayarlanmıştır. Girdi, maskesiz tüm kesittir (224$\times$224, gri seviye üç kanala kopyalanmış, ImageNet ortalamasıyla normalize edilmiş); böylece test sırasında radyoloğun bilgisi kullanılmaz. Sınıf dengesizliği için ağırlıklı çapraz entropi kullanılmıştır:
+\begin{equation}
+\mathcal{L}_{CE} = -\sum_i w_{y_i} \log \hat{p}_{i,y_i}, \qquad w_c = \frac{N}{3 N_c}
+\end{equation}
+Model AdamW ile 20 epok (öğrenme oranı $10^{-4}$, yığın 32) eğitilmiş, doğrulama kümesinde dengeli doğruluğu en yüksek epok seçilmiştir. Aynı eğitimden iki çıktı alınmıştır: (a) CNN'in kendi sınıflandırması (uçtan uca sonuç) ve (b) son havuzlama katmanının çıktısı olan derin öznitelikler (ResNet-50: 2048, EfficientNet-B0: 1280 boyut). Her katın derin öznitelikleri, o katın test hastalarını görmemiş modelden alınmıştır. \emph{Birleşik} kaynak, el yapımı ve ResNet-50 özniteliklerinin yan yana eklenmesiyle (2508 boyut) oluşturulmuştur.
+
+\subsection{Öznitelik Seçimi}
+
+Öznitelikler önce eğitim kısmında standartlaştırılmış, ardından öznitelik seçiminin üç temel yaklaşımından birer yöntem karşılaştırılmıştır: modelden bağımsız istatistiksel puanlama (filtre), doğrusal model eğitimi sırasında seçim ve doğrusal olmayan ağaç modelinin önem skoru. Üç yöntem de özgün öznitelikleri olduğu gibi korur; böylece seçilen özniteliklerin el yapımı mı derin mi olduğu izlenebilir.
+\begin{itemize}
+\item \textbf{Fisher skoru} \cite{gu2011}: Her öznitelik $j$ için sınıflar arası yayılımın sınıf içi yayılıma oranı hesaplanır ve en yüksek 100 öznitelik seçilir:
+\begin{equation}
+F_j = \frac{\sum_c n_c(\mu_{c,j}-\mu_j)^2}{\sum_c n_c\sigma_{c,j}^2}
+\end{equation}
+\item \textbf{Lasso tipi L1 seçim} \cite{tibshirani1996}: L1 cezalı doğrusal SVM
+\begin{equation}
+\min_{\mathbf{w}} \ \|\mathbf{w}\|_1 + C\sum_i \max\!\left(0,\, 1 - y_i\mathbf{w}^\top\mathbf{x}_i\right)^2
+\end{equation}
+gereksiz özniteliklerin ağırlığını sıfıra iter; ağırlığı sıfırdan farklı öznitelikler seçilir ($C=0.05$).
+\item \textbf{Random Forest önemi} \cite{breiman2001}: 200 ağaçlı ormanın safsızlık azalmasına dayalı önem skoruna göre en iyi 100 öznitelik.
+\end{itemize}
+
+\subsection{Sınıflandırma}
+
+Seçilen öznitelikler, farklı öğrenme fikirlerini temsil eden on sınıflandırıcıyla sınıflandırılmıştır: doğrusal ve çekirdek tabanlı modeller olarak lojistik regresyon (LR) ve SVM (RBF çekirdek) \cite{cortes1995}; örnek ve olasılık tabanlı modeller olarak kNN \cite{cover1967} ve Naive Bayes; tek ağaç ve ağaç topluluğu olarak karar ağacı ve Random Forest \cite{breiman2001}; sinir ağı olarak çok katmanlı algılayıcı (MLP); ve üç boosting modeli. Boosting modelleri karar ağaçlarını sırayla ekler; her yeni ağaç, önceki ağaçların hatasını düzeltecek biçimde eğitilir. XGBoost \cite{chen2016} düzenlileştirilmiş gradyan artırma uygular; LightGBM \cite{ke2017} histogram tabanlı bölme ve yaprak bazında büyümeyle daha hızlıdır; CatBoost \cite{prokhorenkova2018} simetrik ağaçlar ve sıralı boosting ile aşırı öğrenmeyi azaltmayı hedefler. Her sınıflandırıcının hiperparametreleri, eğitim kısmında hasta bazında 3 katlı iç çapraz doğrulamayla seçilmiştir (iç içe çapraz doğrulama). Ayrıca iç doğrulamada en iyi üç modelin (LightGBM ve CatBoost dışındaki sekiz sınıflandırıcı arasından) sınıf olasılıklarının ortalaması alınarak bir ansambl oluşturulmuştur. Klasik modeller scikit-learn \cite{pedregosa2011} ile uygulanmıştır.
+
+\subsection{Değerlendirme}
+
+Her yöntem için 5 katın ortalaması $\pm$ standart sapması raporlanmıştır. $TP_c$, $FP_c$, $FN_c$ sırasıyla $c$ sınıfı için doğru pozitif, yanlış pozitif ve yanlış negatif sayıları olmak üzere:
+\begin{align}
+\text{Doğruluk} &= \frac{1}{N}\sum_c TP_c, \qquad \text{Dengeli doğ.} = \frac{1}{3}\sum_c R_c \\
+P_c &= \frac{TP_c}{TP_c+FP_c}, \qquad R_c = \frac{TP_c}{TP_c+FN_c} \\
+F1_c &= \frac{2P_cR_c}{P_c+R_c}
+\end{align}
+Kesinlik, duyarlılık ve F1 sınıflar üzerinden ortalanmıştır (macro). İki modelin farkı, aynı kesitler üzerindeki tahminleri eşleştiren McNemar testiyle \cite{mcnemar1947,dietterich1998} sınanmıştır: yalnız A'nın doğru bildiği kesit sayısı $b$, yalnız B'nin doğru bildiği $c$ olmak üzere, sıfır hipotezi altında $b \sim \text{Binom}(b+c, 0.5)$ kabul edilip kesin iki yönlü $p$ değeri hesaplanmıştır. Fold bazında Wilcoxon testi kullanılmamıştır, çünkü 5 eşleşmiş değerle ulaşılabilecek en küçük iki yönlü $p$ değeri 0.0625'tir. Ek olarak her test hastasının kesit olasılıkları ortalanarak hasta düzeyinde sonuçlar da hesaplanmıştır.
+
+% =====================================================================
+\section{Deneysel Sonuçlar}
+
+U-Net ve CNN eğitimleri Google Colab üzerinde NVIDIA L4 GPU ile, öznitelik çıkarma, seçim ve sınıflandırma deneyleri yerel bilgisayarda (NVIDIA GTX 1650) PyTorch \cite{paszke2019}, scikit-learn, XGBoost, LightGBM ve CatBoost ile yapılmıştır. Bütün deneylerde sabit tohum değerleri kullanılmıştır.
+
+\subsection{Segmentasyon Sonuçları}
+
+U-Net, 3064 kesitte ortalama 0.750 Dice ve 0.660 IoU elde etmiştir (Tablo~\ref{tab:unet}); katlar arasındaki Dice değerleri 0.715--0.775 aralığındadır. Meningioma ve hipofiz tümörlerinde Dice 0.83--0.88 iken glioma 0.634'te kalmıştır. Şekil~\ref{fig:unet} bunun nedenini göstermektedir: glioma sınırları belirsizdir ve tümör çevre dokuya sızar; U-Net yalnız parlak çekirdeği bulup soluk kenarı kaçırmaktadır. 102 kesitte (\%3.3) U-Net hiç tümör bulamamıştır; bunların 75'i gliomadır ve çoğu göz çukuru, şakak bölgesi ve beyin sapı düzeyindeki kafa tabanı kesitleridir (Şekil~\ref{fig:bos}).
+
+\begin{table}[!t]
+\centering
+\caption{U-Net segmentasyon sonuçları (5 kat, 3064 kesit)}
+\label{tab:unet}
+\begin{adjustbox}{max width=\columnwidth}
+\begin{tabular}{lcccc}
+\toprule
+Sınıf & Dice & IoU & Boş tahmin & Dice (boşlar hariç) \\
+\midrule
+Glioma & 0.634 & 0.536 & 75 / 1426 & 0.670 \\
+Meningioma & 0.882 & 0.823 & 14 / 708 & 0.900 \\
+Hipofiz & 0.826 & 0.740 & 13 / 930 & 0.838 \\
+\midrule
+Tümü & 0.750 & 0.660 & 102 / 3064 & 0.776 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.85\textwidth]{unet_ornekler.png}
+\caption{U-Net segmentasyon örnekleri (soldan: glioma, meningioma, hipofiz). Kırmızı: radyolog maskesi, yeşil: U-Net tahmini.}
+\label{fig:unet}
+\end{figure*}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{bos_ornekler.png}
+\caption{U-Net'in tümör bulamadığı kesitlerden örnekler (kırmızı: radyolog maskesi). Hataların çoğu anatominin karmaşık olduğu kafa tabanı kesitlerinde ve küçük ya da çevreyle benzer kontrastlı tümörlerde görülmektedir.}
+\label{fig:bos}
+\end{figure*}
+
+\subsection{Öznitelik Seçimi}
+
+Tablo~\ref{tab:secim}, her öznitelik kaynağında üç seçim yönteminin SVM ile sonucunu vermektedir. El yapımı özniteliklerde yöntemler arasında 2.2 puanlık fark vardır; testte en iyi sonucu Lasso (\%86.0) vermiştir. Ancak ana karşılaştırma için yöntem, test sonucuna değil iç doğrulama skoruna göre seçilmiştir (el yapımında Random Forest önemi, ResNet-50 ve birleşik kaynakta Lasso); test sonucuna bakarak seçim yapmak test kümesini dolaylı olarak kullanmak anlamına gelirdi. ResNet-50 ve EfficientNet-B0 özniteliklerinde üç yöntem 0.5 puanlık bir aralıkta kalmıştır: 2048 öznitelik doğruluk kaybı olmadan yaklaşık 100'e indirilebilmektedir. Birleşik kaynakta Fisher sonucunun ResNet-50 ile aynı çıkması dikkat çekicidir: Fisher skoruna göre en ayırt edici öznitelikler tamamen derin özniteliklerdir ve el yapımı öznitelikler seçilmemektedir.
+
+\begin{table*}[!t]
+\centering
+\caption{Öznitelik seçim yöntemleri: SVM ile doğruluk (5 kat ort. $\pm$ std) ve parantez içinde ortalama seçilen öznitelik sayısı}
+\label{tab:secim}
+\begin{tabular}{lcccc}
+\toprule
+Yöntem & El yapımı & ResNet-50 & EfficientNet-B0 & Birleşik \\
+ & (460) & (2048) & (1280) & (2508) \\
+\midrule
+Fisher & .838$\pm$.031 (100) & .937$\pm$.024 (100) & .928$\pm$.027 (100) & .937$\pm$.024 (100) \\
+Lasso & .860$\pm$.022 (219) & .937$\pm$.021 (151) & .932$\pm$.025 (144) & \textbf{.942}$\pm$.021 (174) \\
+RF önemi & .858$\pm$.023 (100) & .935$\pm$.022 (100) & .933$\pm$.025 (100) & .932$\pm$.023 (100) \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Ana Karşılaştırma}
+
+Tablo~\ref{tab:ana}, her öznitelik kaynağını iç doğrulamayla seçilen yöntemle (el yapımı: RF önemi, ResNet-50 ve birleşik: Lasso) on sınıflandırıcı ve ansambl üzerinde karşılaştırmaktadır. En yüksek doğruluk birleşik öznitelikler ve Naive Bayes ile (\%94.6), hemen ardından lojistik regresyon (\%94.5) ve ansambl (\%94.4) ile elde edilmiştir. Derin özniteliklerle bütün sınıflandırıcılar (karar ağacı hariç) \%93--94.6 aralığındadır; öznitelikler iyi ayrıldığı için basit modeller de iyi çalışmaktadır. Üç boosting modeli birbirine çok yakındır: birleşik özniteliklerde üçü de \%94.0, ResNet-50 özniteliklerinde \%93.8--94.1. El yapımı özniteliklerin en iyisi LightGBM (\%88.0) olmuştur; derin özniteliklerle aradaki yaklaşık 6 puanlık fark, CNN'in bu veri için daha ayırt edici öznitelikler öğrendiğini göstermektedir. Derin özniteliklerin klasik sınıflandırıcıyla kullanımı, aynı CNN'in kendi sınıflandırmasını (\%93.2) geçmiştir. Karar ağacı her kaynakta en düşük sonucu vermiştir.
+
+\begin{table*}[!t]
+\centering
+\caption{Ana karşılaştırma: kesit düzeyinde doğruluk ve macro F1 (5 kat ort. $\pm$ std, test: bütün kesitler)}
+\label{tab:ana}
+\begin{tabular}{lcccccc}
+\toprule
+\multirow{2}{*}{Sınıflandırıcı} & \multicolumn{2}{c}{El yapımı (RF önemi)} & \multicolumn{2}{c}{ResNet-50 (Lasso)} & \multicolumn{2}{c}{Birleşik (Lasso)} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+ & Doğruluk & F1 & Doğruluk & F1 & Doğruluk & F1 \\
+\midrule
+SVM & .858$\pm$.023 & .839$\pm$.029 & .937$\pm$.021 & .929$\pm$.027 & .943$\pm$.021 & .935$\pm$.027 \\
+MLP & .858$\pm$.034 & .840$\pm$.040 & .931$\pm$.022 & .922$\pm$.027 & .935$\pm$.014 & .925$\pm$.018 \\
+Random Forest & .854$\pm$.034 & .835$\pm$.041 & .940$\pm$.021 & .932$\pm$.027 & .940$\pm$.024 & .932$\pm$.030 \\
+kNN & .848$\pm$.021 & .829$\pm$.026 & .939$\pm$.024 & .932$\pm$.029 & .943$\pm$.019 & .936$\pm$.024 \\
+Lojistik regresyon & .867$\pm$.024 & .850$\pm$.030 & .938$\pm$.022 & .930$\pm$.028 & .945$\pm$.021 & \textbf{.938}$\pm$.027 \\
+XGBoost & .875$\pm$.025 & .857$\pm$.031 & \textbf{.941}$\pm$.021 & \textbf{.933}$\pm$.027 & .940$\pm$.022 & .932$\pm$.027 \\
+LightGBM & \textbf{.880}$\pm$.024 & \textbf{.863}$\pm$.031 & .940$\pm$.021 & .932$\pm$.026 & .940$\pm$.023 & .933$\pm$.029 \\
+CatBoost & .865$\pm$.031 & .847$\pm$.039 & .938$\pm$.023 & .931$\pm$.029 & .940$\pm$.023 & .932$\pm$.030 \\
+Naive Bayes & .807$\pm$.030 & .788$\pm$.037 & .939$\pm$.021 & .932$\pm$.025 & \textbf{.946}$\pm$.022 & \textbf{.938}$\pm$.028 \\
+Karar ağacı & .784$\pm$.019 & .762$\pm$.023 & .918$\pm$.018 & .908$\pm$.023 & .913$\pm$.015 & .904$\pm$.018 \\
+Ansambl (en iyi 3) & .870$\pm$.027 & .853$\pm$.033 & .940$\pm$.021 & .933$\pm$.027 & .944$\pm$.022 & .936$\pm$.027 \\
+\midrule
+\multicolumn{7}{l}{Uçtan uca CNN: ResNet-50 doğruluk .932$\pm$.019, F1 .924$\pm$.023; \ EfficientNet-B0 doğruluk .929$\pm$.026, F1 .919$\pm$.032} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Sınıf Bazında Sonuçlar, Karmaşıklık Matrisi ve ROC}
+
+Şekillerde en iyi model olarak birleşik öznitelik + lojistik regresyon kullanılmıştır. Doğruluğu biraz daha yüksek olan Naive Bayes'in olasılıkları 0 ve 1'e yapışık olduğu için ROC eğrisi köşeli ve AUC değeri yanıltıcı derecede düşük çıkmaktadır. Tablo~\ref{tab:sinif} ve Şekil~\ref{fig:cm}, en zor sınıfın meningioma olduğunu göstermektedir; hataların çoğu meningioma ile glioma arasındadır. Glioma ile hipofiz tümörü neredeyse hiç karışmamaktadır (en iyi modelde 1426 gliomadan 4'ü); hipofiz tümörünün hep aynı anatomik bölgede bulunması bu ayrımı kolaylaştırmaktadır. El yapımı öznitelikler meningioma ile hipofiz tümörünü sık karıştırmaktadır (hipofiz kesitlerinin \%13.2'si). ROC eğrilerinde (Şekil~\ref{fig:roc}) en iyi model üç sınıfta da en yüksek AUC değerlerine (0.975, 0.990, 0.993) ulaşmıştır.
+
+\begin{table}[!t]
+\centering
+\caption{Sınıf bazında kesinlik (P), duyarlılık (R), F1 ve AUC (3064 kesit)}
+\label{tab:sinif}
+\setlength{\tabcolsep}{4pt}
+\begin{adjustbox}{max width=\columnwidth}
+\begin{tabular}{llcccc}
+\toprule
+Model & Sınıf & P & R & F1 & AUC \\
+\midrule
+\multirow{3}{*}{\shortstack[l]{Birleşik\\+ LR}} & Meningioma & .877 & .900 & .888 & .975 \\
+ & Glioma & .969 & .956 & .963 & .990 \\
+ & Hipofiz & .961 & .963 & .962 & .993 \\
+\midrule
+\multirow{3}{*}{\shortstack[l]{Uçtan uca\\ResNet-50}} & Meningioma & .851 & .880 & .865 & .961 \\
+ & Glioma & .957 & .940 & .949 & .986 \\
+ & Hipofiz & .957 & .958 & .958 & .990 \\
+\midrule
+\multirow{3}{*}{\shortstack[l]{El yapımı\\+ LightGBM}} & Meningioma & .777 & .832 & .804 & .955 \\
+ & Glioma & .958 & .939 & .948 & .989 \\
+ & Hipofiz & .847 & .827 & .837 & .959 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{karmasiklik_matrisleri.png}
+\caption{Karmaşıklık matrisleri (5 katın test tahminleri birleştirilmiş, 3064 kesit). Hücrelerde kesit sayısı ve satır yüzdesi.}
+\label{fig:cm}
+\end{figure*}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{roc_egrileri.png}
+\caption{Sınıf bazında ROC eğrileri (bir sınıfa karşı diğerleri) ve AUC değerleri.}
+\label{fig:roc}
+\end{figure*}
+
+\subsection{Radyolog Maskesi ve U-Net Maskesi}
+
+El yapımı öznitelikler radyolog maskesi yerine U-Net maskeleriyle çıkarıldığında doğruluk \%85.8'den \%85.2'ye inmiştir (Tablo~\ref{tab:maske}). U-Net'in Dice değeri 0.75 olmasına rağmen fark yalnız 0.6 puandır ve anlamlı değildir (McNemar $p=0.31$). Bunun olası nedeni, özniteliklerin genişletilmiş bölgeden ve halkalardan çıkarılması nedeniyle maske sınırındaki küçük hatalardan az etkilenmesidir. Bu sonuç, radyolog müdahalesi olmadan çalışan tam otomatik bir hattın klasik yöntemde de mümkün olduğunu göstermektedir.
+
+\subsection{Ön İşleme Ablasyonu}
+
+Medyan filtre ve CLAHE eklenmesi doğruluğu \%85.8'den sırasıyla \%86.2 ve \%86.4'e çıkarmıştır (Tablo~\ref{tab:maske}). Farklar katlar arası standart sapmanın içindedir ve anlamlı değildir (ham ile medyan + CLAHE için McNemar $p=0.35$). Yoğunluk normalizasyonu veri hazırlamada zaten yapıldığı için ek filtrelerin katkısı sınırlı kalmıştır.
+
+\begin{table}[!t]
+\centering
+\caption{Maske ve ön işleme karşılaştırması (el yapımı öznitelik, RF önemi + SVM)}
+\label{tab:maske}
+\begin{adjustbox}{max width=\columnwidth}
+\begin{tabular}{lccc}
+\toprule
+Ayar & Doğruluk & Dengeli doğ. & F1 \\
+\midrule
+Radyolog maskesi, ham & .858$\pm$.023 & .845$\pm$.028 & .839$\pm$.029 \\
+U-Net maskesi, ham & .852$\pm$.034 & .840$\pm$.041 & .835$\pm$.041 \\
+\midrule
+Radyolog maskesi, + medyan & .862$\pm$.035 & .854$\pm$.036 & .847$\pm$.039 \\
+Radyolog maskesi, + medyan + CLAHE & .864$\pm$.028 & .850$\pm$.037 & .844$\pm$.037 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+\subsection{Hasta Düzeyinde Sonuçlar}
+
+Klinikte karar hasta için verilir. Her test hastasının kesit olasılıkları ortalanarak 209 hasta için tek tahmin üretildiğinde (Tablo~\ref{tab:hasta}) en iyi sonuç birleşik öznitelik + Naive Bayes ile \%95.8'dir. El yapımı öznitelikler hasta düzeyinde belirgin biçimde iyileşmektedir (en iyisi \%88.0'dan \%92.5'e): tek tek kesitlerde yapılan hatalar aynı hastanın diğer kesitleriyle dengelenmektedir. Hasta düzeyinde birleşik + LR (\%93.8) ile uçtan uca CNN (\%92.4) arasındaki fark anlamlı değildir (yalnız 5 hastada farklı tahmin, McNemar $p=0.38$); 209 hasta, küçük farkları ayırt etmek için yeterli istatistiksel güç sağlamamaktadır.
+
+\begin{table}[!t]
+\centering
+\caption{Hasta düzeyinde sonuçlar (209 hasta, kesit olasılıklarının ortalaması)}
+\label{tab:hasta}
+\begin{adjustbox}{max width=\columnwidth}
+\begin{tabular}{lcc}
+\toprule
+Model & Doğruluk & Dengeli doğ. \\
+\midrule
+El yapımı + LR / RF / ansambl & .925 & .931--.933 \\
+ResNet-50 + RF / kNN / ansambl & .943 & .944--.945 \\
+Birleşik + LR & .938 & .941 \\
+Birleşik + Naive Bayes & \textbf{.958} & \textbf{.959} \\
+Uçtan uca CNN (ResNet-50) & .924 & .926 \\
+Uçtan uca CNN (EfficientNet-B0) & .918 & .923 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+\subsection{Veri Sızıntısı Deneyi}
+
+Sızıntının etkisini kendi hattımızda ölçmek için aynı hattı (RF önemi + SVM) bir kez de kesit düzeyinde, hastaya bakmadan sınıf oranı korunarak rastgele 5 kata bölünmüş veriyle çalıştırdık. Derin kaynak olarak bu deneyde ince ayar yapılmamış ImageNet ResNet-50 öznitelikleri kullanılmıştır; bu öznitelikler hiçbir kata bağlı olmadığı için iki bölmede birebir aynıdır ve değişen tek şey bölmedir. Kesit düzeyinde bölmede 3064 test kesitinin 3055'inin (\%99.7) hastası eğitim kümesinde de bulunmaktadır; hasta düzeyinde bölmede bu sayı sıfırdır. Tablo~\ref{tab:sizinti}'de görüldüğü gibi kesit düzeyinde bölme doğruluğu 4.2--4.4 puan şişirmiştir. Ayrıca katlar arası standart sapma derin öznitelikte 0.032'den 0.002'ye düşmüştür: sızıntılı değerlendirme sonucu hem olduğundan yüksek hem de olduğundan kararlı göstermektedir. Bulduğumuz şişme, aynı veri kümesinde dört CNN için bildirilen 0.03--0.05'lik dengeli doğruluk farkıyla uyumludur \cite{li2026}. Ek olarak, ince ayar yapılmamış ResNet-50 öznitelikleri (\%84.6) ince ayarlı ResNet-50 özniteliklerinden (\%93.7) yaklaşık 9 puan geride kalmış ve ince ayarın önemini göstermiştir.
+
+\begin{table}[!t]
+\centering
+\caption{Sızıntı deneyi: aynı hat, iki bölme (RF önemi + SVM)}
+\label{tab:sizinti}
+\setlength{\tabcolsep}{4pt}
+\begin{adjustbox}{max width=\columnwidth}
+\begin{tabular}{lccc}
+\toprule
+Öznitelik & Hasta düzeyi & Kesit düzeyi & Şişme \\
+\midrule
+El yapımı & .858$\pm$.023 & .902$\pm$.019 & +4.4 puan \\
+ImageNet ResNet-50 & .846$\pm$.032 & .888$\pm$.002 & +4.2 puan \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+\subsection{İstatistiksel Karşılaştırmalar}
+
+Tablo~\ref{tab:mcnemar} McNemar testlerini özetlemektedir. Birleşik öznitelik + LR, uçtan uca CNN'den ($p=2.2\cdot10^{-6}$) ve el yapımı özniteliklerin en iyisinden ($p=9.0\cdot10^{-24}$) kesit düzeyinde anlamlı biçimde iyidir. Radyolog ile U-Net maskeleri ve ön işleme ayarları arasındaki farklar anlamlı değildir.
+
+\begin{table}[!t]
+\centering
+\caption{McNemar testleri (kesin binom, iki yönlü)}
+\label{tab:mcnemar}
+\setlength{\tabcolsep}{3pt}
+\begin{adjustbox}{max width=\columnwidth}
+\begin{tabular}{lccc}
+\toprule
+Karşılaştırma (A -- B) & Yalnız A & Yalnız B & $p$ \\
+ & doğru & doğru & \\
+\midrule
+Birleşik+LR -- uçtan uca CNN & 58 & 17 & $2.2\cdot10^{-6}$ \\
+Birleşik+LR -- el yapımı+LightGBM & 302 & 103 & $9.0\cdot10^{-24}$ \\
+Radyolog -- U-Net maskesi & 165 & 146 & 0.31 \\
+Ham -- medyan+CLAHE & 158 & 176 & 0.35 \\
+Birleşik+LR -- CNN (hasta düzeyi) & 4 & 1 & 0.38 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+\subsection{Literatürle Karşılaştırma ve Sınırlılıklar}
+
+Tablo~\ref{tab:lit} sonuçlarımızı aynı veri kümesini kullanan çalışmalarla karşılaştırmaktadır. Bölme yöntemleri farklı olduğu için sayılar doğrudan karşılaştırılamaz; hasta düzeyinde bölen çalışmalar arasında sonuçlarımız Cheng ve arkadaşlarının \cite{cheng2015} yönteminin ve hasta düzeyinde CNN'in \cite{badza2020} üzerindedir.
+
+\begin{table}[!t]
+\centering
+\caption{Aynı veri kümesinde literatürle karşılaştırma}
+\label{tab:lit}
+\setlength{\tabcolsep}{3pt}
+\begin{adjustbox}{max width=\columnwidth}
+\begin{tabular}{lcc}
+\toprule
+Çalışma & Bölme & Doğruluk (\%) \\
+\midrule
+Cheng ve ark. \cite{cheng2015} & Hasta & 91.28 \\
+Paul ve ark. \cite{paul2017} (aksiyel) & 5 kat & 91.43 \\
+Afshar ve ark. \cite{afshar2018} & -- & 86.56 \\
+Badža ve Barjaktarović \cite{badza2020} & Kesit / hasta & 96.56 / 88.48 \\
+Deepak ve Ameer \cite{deepak2019} & Hasta & $\sim$98 \\
+\midrule
+Bu çalışma, birleşik + LR (kesit) & Hasta & 94.5 \\
+Bu çalışma, birleşik + NB (hasta düzeyi) & Hasta & 95.8 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+Çalışmanın sınırlılıkları şunlardır:
+\begin{itemize}
+\item Veri tek kaynaklı ve eskidir (iki hastane, 2005--2010); başka bir veri kümesinde dış doğrulama yapılmamıştır.
+\item Analiz 2B kesitler üzerindedir; 3B hacim bilgisi kullanılmamıştır.
+\item Harf ekli kimliklerin aynı hasta olduğu bir varsayımdır ve veri kümesi yazarlarınca doğrulanmamıştır.
+\item U-Net maskeleri iç içe üretilmemiştir: bir sınıflandırma katının eğitim kesitlerinin maskelerini çizen U-Net modelleri, o katın test hastalarını eğitimde görmüştür. Test hastalarının etiket ve öznitelikleri sınıflandırıcıya girmediği için bu dolaylı etkinin küçük olduğunu düşünüyoruz; tamamen temiz bir tasarım 20 ek U-Net eğitimi gerektirir.
+\item Eğitim kesitlerinin derin öznitelikleri, bu kesitleri eğitimde görmüş CNN'den gelmektedir. Bu nedenle derin kaynaklarda iç doğrulama skoru iyimserdir ($\sim$0.99, test $\sim$0.94) ve seçim yöntemi ile hiperparametre seçimi bu kaynaklarda az ayırt edicidir. Test öznitelikleri ise o kesitleri görmemiş modelden alındığı için test sonuçları geçerlidir.
+\item McNemar testi kesitleri bağımsız kabul eder; aynı hastanın kesitleri bağımsız olmadığı için kesit düzeyindeki $p$ değerleri bir miktar iyimser olabilir. Hasta düzeyinde ise örnek sayısı (209) istatistiksel güç için azdır.
+\end{itemize}
+
+% =====================================================================
+\section{Sonuç}
+
+Bu çalışmada MRI kesitlerinden beyin tümörü tipini sınıflandıran bir hattı, aynı hastaya ait kimlikleri birleştirdiğimiz sızıntısız, hasta düzeyinde bir bölme üzerinde uçtan uca kurduk ve bileşenlerini sistematik olarak karşılaştırdık. Elde ettiğimiz başlıca sonuçlar şunlardır: (1) İnce ayarlı CNN'den alınan derin özniteliklerin el yapımı özniteliklerle birleştirilip klasik bir sınıflandırıcıyla kullanılması \%94.5 doğruluk vermiş ve aynı CNN'in kendi sınıflandırmasından anlamlı biçimde iyi olmuştur; hasta düzeyinde doğruluk \%95.8'e ulaşmıştır. (2) Derin özniteliklerde öznitelik seçim yöntemi sonucu değiştirmemiş, ancak öznitelik sayısını kayıpsız biçimde yaklaşık yirmide birine indirmiştir. (3) Radyolog maskesi yerine U-Net maskesi kullanmak doğrulukta anlamlı bir kayba yol açmamıştır; bu da tam otomatik bir hattın mümkün olduğunu göstermektedir. (4) Medyan filtre ve CLAHE anlamlı bir katkı sağlamamıştır. (5) Aynı hat kesit düzeyinde bölündüğünde doğruluk 4 puandan fazla şişmiş ve sonuçlar olduğundan kararlı görünmüştür; bu, literatürdeki yüksek sonuçların bölme yöntemine dikkat edilerek yorumlanması gerektiğini göstermektedir.
+
+İleride sonuçların başka merkezlerden alınmış verilerle dış doğrulamasının yapılması, 3B hacim bilgisinin kullanılması, U-Net maskelerinin ve derin özniteliklerin iç içe çapraz doğrulamayla üretilmesi ve modelin hangi bölgelere baktığının Grad-CAM gibi yöntemlerle incelenmesi planlanmaktadır.
+
+% =====================================================================
+\begin{thebibliography}{99}
+
+\bibitem{ostrom2020}
+Ostrom, Q. T., Patil, N., Cioffi, G., Waite, K., Kruchko, C., \& Barnholtz-Sloan, J. S. (2020). CBTRUS statistical report: Primary brain and other central nervous system tumors diagnosed in the United States in 2013--2017. \emph{Neuro-Oncology, 22}(Suppl.~1), iv1--iv96.
+
+\bibitem{louis2021}
+Louis, D. N., Perry, A., Wesseling, P., Brat, D. J., Cree, I. A., Figarella-Branger, D., Hawkins, C., Ng, H. K., Pfister, S. M., Reifenberger, G., Soffietti, R., von Deimling, A., \& Ellison, D. W. (2021). The 2021 WHO classification of tumors of the central nervous system: A summary. \emph{Neuro-Oncology, 23}(8), 1231--1251.
+
+\bibitem{cheng2015}
+Cheng, J., Huang, W., Cao, S., Yang, R., Yang, W., Yun, Z., Wang, Z., \& Feng, Q. (2015). Enhanced performance of brain tumor classification via tumor region augmentation and partition. \emph{PLOS ONE, 10}(10), e0140381.
+
+\bibitem{cheng2017}
+Cheng, J. (2017). \emph{Brain tumor dataset} [Veri kümesi]. Figshare. \url{https://doi.org/10.6084/m9.figshare.1512427.v5}
+
+\bibitem{swati2019}
+Swati, Z. N. K., Zhao, Q., Kabir, M., Ali, F., Ali, Z., Ahmed, S., \& Lu, J. (2019). Brain tumor classification for MR images using transfer learning and fine-tuning. \emph{Computerized Medical Imaging and Graphics, 75}, 34--46.
+
+\bibitem{deepak2019}
+Deepak, S., \& Ameer, P. M. (2019). Brain tumor classification using deep CNN features via transfer learning. \emph{Computers in Biology and Medicine, 111}, 103345.
+
+\bibitem{yagis2021}
+Yagis, E., Atnafu, S. W., García Seco de Herrera, A., Marzi, C., Scheda, R., Giannelli, M., Tessa, C., Citi, L., \& Diciotti, S. (2021). Effect of data leakage in brain MRI classification using 2D convolutional neural networks. \emph{Scientific Reports, 11}, 22544.
+
+\bibitem{badza2020}
+Badža, M. M., \& Barjaktarović, M. Č. (2020). Classification of brain tumors from MRI images using a convolutional neural network. \emph{Applied Sciences, 10}(6), 1999.
+
+\bibitem{li2026}
+Li, X., \& Oluwadare, S. (2026). \emph{Duplicate- and patient-overlap leakage in brain MRI tumor classification: A multi-model evaluation} (arXiv:2611.28161). arXiv.
+
+\bibitem{gumaei2019}
+Gumaei, A., Hassan, M. M., Hassan, M. R., Alelaiwi, A., \& Fortino, G. (2019). A hybrid feature extraction method with regularized extreme learning machine for brain tumor classification. \emph{IEEE Access, 7}, 36266--36273.
+
+\bibitem{kaplan2020}
+Kaplan, K., Kaya, Y., Kuncan, M., \& Ertunç, H. M. (2020). Brain tumor classification using modified local binary patterns (LBP) feature extraction methods. \emph{Medical Hypotheses, 139}, 109696.
+
+\bibitem{paul2017}
+Paul, J. S., Plassard, A. J., Landman, B. A., \& Fabbri, D. (2017). Deep learning for brain tumor classification. In \emph{Proceedings of SPIE 10137, Medical Imaging 2017: Biomedical Applications in Molecular, Structural, and Functional Imaging} (p. 1013710).
+
+\bibitem{afshar2018}
+Afshar, P., Mohammadi, A., \& Plataniotis, K. N. (2018). Brain tumor type classification via capsule networks. In \emph{2018 25th IEEE International Conference on Image Processing (ICIP)} (pp. 3129--3133).
+
+\bibitem{razavian2014}
+Razavian, A. S., Azizpour, H., Sullivan, J., \& Carlsson, S. (2014). CNN features off-the-shelf: An astounding baseline for recognition. In \emph{Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition Workshops} (pp. 806--813).
+
+\bibitem{kang2021}
+Kang, J., Ullah, Z., \& Gwak, J. (2021). MRI-based brain tumor classification using ensemble of deep features and machine learning classifiers. \emph{Sensors, 21}(6), 2222.
+
+\bibitem{celik2024}
+Çelik, M., \& İnik, Ö. (2024). Development of hybrid models based on deep learning and optimized machine learning algorithms for brain tumor multi-classification. \emph{Expert Systems with Applications, 238}, 122159.
+
+\bibitem{tampu2022}
+Tampu, I. E., Eklund, A., \& Haj-Hosseini, N. (2022). Inflation of test accuracy due to data leakage in deep learning-based classification of OCT images. \emph{Scientific Data, 9}, 580.
+
+\bibitem{zuiderveld1994}
+Zuiderveld, K. (1994). Contrast limited adaptive histogram equalization. In P. S. Heckbert (Ed.), \emph{Graphics Gems IV} (pp. 474--485). Academic Press.
+
+\bibitem{ronneberger2015}
+Ronneberger, O., Fischer, P., \& Brox, T. (2015). U-Net: Convolutional networks for biomedical image segmentation. In \emph{Medical Image Computing and Computer-Assisted Intervention -- MICCAI 2015} (pp. 234--241). Springer.
+
+\bibitem{deng2009}
+Deng, J., Dong, W., Socher, R., Li, L.-J., Li, K., \& Fei-Fei, L. (2009). ImageNet: A large-scale hierarchical image database. In \emph{2009 IEEE Conference on Computer Vision and Pattern Recognition} (pp. 248--255).
+
+\bibitem{he2016}
+He, K., Zhang, X., Ren, S., \& Sun, J. (2016). Deep residual learning for image recognition. In \emph{Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition} (pp. 770--778).
+
+\bibitem{milletari2016}
+Milletari, F., Navab, N., \& Ahmadi, S.-A. (2016). V-Net: Fully convolutional neural networks for volumetric medical image segmentation. In \emph{2016 Fourth International Conference on 3D Vision (3DV)} (pp. 565--571).
+
+\bibitem{dice1945}
+Dice, L. R. (1945). Measures of the amount of ecologic association between species. \emph{Ecology, 26}(3), 297--302.
+
+\bibitem{haralick1973}
+Haralick, R. M., Shanmugam, K., \& Dinstein, I. (1973). Textural features for image classification. \emph{IEEE Transactions on Systems, Man, and Cybernetics, SMC-3}(6), 610--621.
+
+\bibitem{tan2019}
+Tan, M., \& Le, Q. (2019). EfficientNet: Rethinking model scaling for convolutional neural networks. In \emph{Proceedings of the 36th International Conference on Machine Learning} (pp. 6105--6114).
+
+\bibitem{gu2011}
+Gu, Q., Li, Z., \& Han, J. (2011). Generalized Fisher score for feature selection. In \emph{Proceedings of the 27th Conference on Uncertainty in Artificial Intelligence} (pp. 266--273).
+
+\bibitem{tibshirani1996}
+Tibshirani, R. (1996). Regression shrinkage and selection via the lasso. \emph{Journal of the Royal Statistical Society: Series B, 58}(1), 267--288.
+
+\bibitem{breiman2001}
+Breiman, L. (2001). Random forests. \emph{Machine Learning, 45}(1), 5--32.
+
+\bibitem{cortes1995}
+Cortes, C., \& Vapnik, V. (1995). Support-vector networks. \emph{Machine Learning, 20}(3), 273--297.
+
+\bibitem{cover1967}
+Cover, T., \& Hart, P. (1967). Nearest neighbor pattern classification. \emph{IEEE Transactions on Information Theory, 13}(1), 21--27.
+
+\bibitem{chen2016}
+Chen, T., \& Guestrin, C. (2016). XGBoost: A scalable tree boosting system. In \emph{Proceedings of the 22nd ACM SIGKDD International Conference on Knowledge Discovery and Data Mining} (pp. 785--794).
+
+\bibitem{ke2017}
+Ke, G., Meng, Q., Finley, T., Wang, T., Chen, W., Ma, W., Ye, Q., \& Liu, T.-Y. (2017). LightGBM: A highly efficient gradient boosting decision tree. In \emph{Advances in Neural Information Processing Systems 30} (pp. 3146--3154).
+
+\bibitem{prokhorenkova2018}
+Prokhorenkova, L., Gusev, G., Vorobev, A., Dorogush, A. V., \& Gulin, A. (2018). CatBoost: Unbiased boosting with categorical features. In \emph{Advances in Neural Information Processing Systems 31} (pp. 6638--6648).
+
+\bibitem{pedregosa2011}
+Pedregosa, F., Varoquaux, G., Gramfort, A., Michel, V., Thirion, B., Grisel, O., Blondel, M., Prettenhofer, P., Weiss, R., Dubourg, V., Vanderplas, J., Passos, A., Cournapeau, D., Brucher, M., Perrot, M., \& Duchesnay, É. (2011). Scikit-learn: Machine learning in Python. \emph{Journal of Machine Learning Research, 12}, 2825--2830.
+
+\bibitem{mcnemar1947}
+McNemar, Q. (1947). Note on the sampling error of the difference between correlated proportions or percentages. \emph{Psychometrika, 12}(2), 153--157.
+
+\bibitem{dietterich1998}
+Dietterich, T. G. (1998). Approximate statistical tests for comparing supervised classification learning algorithms. \emph{Neural Computation, 10}(7), 1895--1923.
+
+\bibitem{paszke2019}
+Paszke, A., Gross, S., Massa, F., Lerer, A., Bradbury, J., Chanan, G., ... \& Chintala, S. (2019). PyTorch: An imperative style, high-performance deep learning library. In \emph{Advances in Neural Information Processing Systems 32} (pp. 8024--8035).
+
+\end{thebibliography}
+
+\end{document}

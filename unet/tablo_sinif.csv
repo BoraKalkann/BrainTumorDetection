@@ -1,0 +1,6 @@
+,dice,dice,iou,iou
+,mean,std,mean,std
+sinif,,,,
+glioma,0.634,0.324,0.536,0.305
+meningioma,0.882,0.19,0.823,0.198
+pituitary,0.826,0.201,0.74,0.213

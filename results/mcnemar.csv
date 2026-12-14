@@ -1,0 +1,6 @@
+﻿A,B,A_dogruluk,B_dogruluk,yalniz_A_dogru,yalniz_B_dogru,p,anlamli (p<0.05)
+En iyi: birlesik + LR,Uçtan uca CNN (ResNet-50),0.9452,0.9318,58,17,2.1823279653758543e-06,True
+En iyi: birlesik + LR,El yapımı: LightGBM,0.9452,0.8802,302,103,9.028677525084481e-24,True
+Uzman maskesi,U-Net maskesi,0.8577,0.8515,165,146,0.3073981757057723,False
+Ham,Medyan + CLAHE,0.8577,0.8636,158,176,0.3522849360552507,False
+En iyi: birlesik + LR (hasta düzeyi),Uçtan uca CNN (ResNet-50) (hasta düzeyi),0.9378,0.9234,4,1,0.375,False

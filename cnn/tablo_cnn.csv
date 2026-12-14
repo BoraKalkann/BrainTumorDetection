@@ -1,0 +1,7 @@
+,,dogruluk,dogruluk,dengeli_dogruluk,dengeli_dogruluk,macro_f1,macro_f1
+,,mean,std,mean,std,mean,std
+model,test,,,,,,
+efficientnet_b0,dengeli,0.908,0.036,0.906,0.037,0.905,0.037
+efficientnet_b0,tümü,0.929,0.026,0.919,0.032,0.919,0.032
+resnet50,dengeli,0.908,0.026,0.907,0.027,0.907,0.026
+resnet50,tümü,0.932,0.019,0.926,0.021,0.924,0.023

@@ -1,0 +1,10 @@
+﻿model,sinif,kesinlik,duyarlilik,f1,kesit
+En iyi: birlesik + LR,meningioma,0.8774,0.8997,0.8884,708
+En iyi: birlesik + LR,glioma,0.9694,0.9558,0.9626,1426
+En iyi: birlesik + LR,pituitary,0.9614,0.9634,0.9624,930
+El yapımı: LightGBM,meningioma,0.777,0.8319,0.8035,708
+El yapımı: LightGBM,glioma,0.9578,0.939,0.9483,1426
+El yapımı: LightGBM,pituitary,0.8469,0.8269,0.8368,930
+Uçtan uca CNN (ResNet-50),meningioma,0.8511,0.8799,0.8653,708
+Uçtan uca CNN (ResNet-50),glioma,0.9572,0.9404,0.9487,1426
+Uçtan uca CNN (ResNet-50),pituitary,0.957,0.9581,0.9575,930

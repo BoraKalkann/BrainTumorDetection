@@ -1,0 +1,22 @@
+# Ham veri ve temizlenmiş görüntüler (çok büyük; README'deki adımlarla yeniden üretilir)
+brainTumorDataPublic_*.zip
+temiz_veri.zip
+temiz_veri/goruntuler/
+temiz_veri/maskeler/
+cvind.mat
+
+# Model ağırlıkları ve öznitelik dosyaları (büyük ikili dosyalar)
+cnn/*.pt
+cnn/*.npz
+features/
+
+# Eski sonuç yedekleri ve araç çıktıları
+results/_yedek_*/
+catboost_info/
+rapor_overleaf.zip
+
+# Python / Jupyter / Word geçici dosyaları
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+~$*

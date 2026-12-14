@@ -1,0 +1,34 @@
+MRI Görüntülerinden Beyin Tümörü Sınıflandırılması - Veri Temizleme Raporu
+========================================================================
+Temiz görüntü sayısı      : 3064
+Elenen görüntü sayısı     : 0
+Hasta ID (orijinal)       : 233
+Hasta (ek atılmış, gerçek): 209
+Birden fazla ID'li hasta  : 18
+Büyütülen 256x256 görüntü : 15
+Fold'u değişen görüntü    : 2609
+
+Sınıf dağılımı:
+sinif
+glioma        1426
+pituitary      930
+meningioma     708
+
+Dengeli alt küme (hasta başına en fazla 10 kesit): 1689
+sinif
+pituitary     595
+glioma        551
+meningioma    543
+
+Fold x sınıf (düzeltilmiş):
+sinif    glioma  meningioma  pituitary   All
+cv_fold                                     
+1           285         142        187   614
+2           286         141        186   613
+3           285         142        185   612
+4           286         142        187   615
+5           284         141        185   610
+All        1426         708        930  3064
+
+Sorunlar / uyarılar:
+  yok
